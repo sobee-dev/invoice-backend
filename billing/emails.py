@@ -55,9 +55,10 @@ def send_subscription_canceled_email(business) -> bool:
     ])
 
 
-def send_trial_ending_soon_email(business, days_left: int) -> bool:
-    return _send(business, f'Your BillBuzz trial ends in {_days(days_left)}', [
-        f"Your free trial ends in {_days(days_left)}. After that your account moves to the Free plan, "
+def send_trial_ending_soon_email(business, invoices_left: int) -> bool:
+    left = f"{invoices_left} invoice{'s' if invoices_left != 1 else ''}"
+    return _send(business, f'You have {left} left in your BillBuzz trial', [
+        f"You have {left} left in your free trial. After that your account moves to the Free plan, "
         "which has lower limits on invoices, products and staff.",
         f'Choose a plan now to keep everything running as it is: <a href="{_billing_url()}">{_billing_url()}</a>',
     ])

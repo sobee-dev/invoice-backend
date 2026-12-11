@@ -1,0 +1,12 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Current plan: <strong>{{ sub.get_plan_tier_display }}</strong> ({{ sub.get_status_display }})</p>
+{% if sub.paystack_subscription_code %}
+<p class="errornote">This business has a Paystack card subscription. Switching will cancel it.</p>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <input type="submit" value="Switch plan">
+</form>
+{% endblock %}

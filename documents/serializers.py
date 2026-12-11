@@ -24,9 +24,7 @@ def _assert_product_in_business(product, business):
 class DocumentUserSerializer(serializers.ModelSerializer):
     """
     Nested read-only representation of the user who created a document.
-    display_name folds the fallback in server-side: first_name if set,
-    otherwise email. Frontend only needs to layer "Me" on top by
-    comparing id against the logged-in user.
+    display_name is first_name if set, otherwise email.
     """
     display_name = serializers.SerializerMethodField()
 
@@ -122,14 +120,18 @@ class DocumentSerializer(serializers.ModelSerializer):
                         business=business, name=name, email=email, phone=phone,
                     )
 
-            document = Document.objects.create(**validated_data)
-
+            # Products are resolved BEFORE the document is saved. The 20th trial
+            # invoice ends the trial the moment it exists, and creating products
+            # after that would apply the Free product cap to it.
             for item_data in items_data:
                 product_name = item_data.pop('product_name', None)
                 if not item_data.get('product') and product_name:
                     unit_price = item_data.get('unit_price', 0)
-                    item_data['product'] = get_or_create_product(document.business, product_name, unit_price=unit_price)
+                    item_data['product'] = get_or_create_product(business, product_name, unit_price=unit_price)
 
+            document = Document.objects.create(**validated_data)
+
+            for item_data in items_data:
                 DocumentItem.objects.create(document=document, **item_data)
 
             document.calculate_totals()
@@ -168,8 +170,7 @@ class RecentActivitySerializer(serializers.ModelSerializer):
 class DocumentUpdateSerializer(serializers.ModelSerializer):
     """
     Updates the editable content of a draft. Status, payment and delivery
-    fields are deliberately NOT here: they change only through the dedicated
-    actions (mark-paid, mark-unpaid, deliver) so the ledger stays consistent.
+    fields change only through the dedicated actions.
     """
     items = DocumentItemSerializer(many=True, required=False)
 

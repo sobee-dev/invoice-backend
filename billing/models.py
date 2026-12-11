@@ -1,17 +1,16 @@
 # billing/models.py
 import uuid
-from datetime import timedelta
 
 from django.db import models
-from django.utils import timezone
 
-from .plans import BILLING_INTERVALS, BILLING_METHOD_CARD, BILLING_METHOD_ONE_OFF, INTERVAL_LABELS, TRIAL_DAYS
+from .plans import BILLING_INTERVALS, BILLING_METHOD_CARD, BILLING_METHOD_ONE_OFF, INTERVAL_LABELS
 
 INTERVAL_CHOICES = [(interval, INTERVAL_LABELS[interval]) for interval in BILLING_INTERVALS]
 
 
 def default_trial_end():
-    return timezone.now() + timedelta(days=TRIAL_DAYS)
+    # Trials no longer end on a date. Old migrations import this name, so it stays.
+    return None
 
 
 class Subscription(models.Model):
@@ -37,36 +36,30 @@ class Subscription(models.Model):
     plan_tier = models.CharField(max_length=20, choices=PlanTier.choices, default=PlanTier.TRIAL)
     status = models.CharField(max_length=25, choices=Status.choices, default=Status.TRIALING)
 
-    # The billing period the customer paid for: monthly, biannually or annually.
-    # Empty on trial and Free. Taken from the interval Paystack reports.
+    # The billing period the customer paid for. Empty on trial and Free.
     billing_interval = models.CharField(max_length=20, choices=INTERVAL_CHOICES, blank=True, default='')
 
-    # How the current paid period is being paid for. 'card' renews by itself through
-    # a Paystack subscription. 'one_off' is a transfer or USSD purchase of a fixed
-    # number of days: it never renews, so it is stored with cancel_at_period_end=True
-    # and the existing expiry logic ends it on time. Empty on trial and Free.
+    # 'card' renews by itself. 'one_off' never renews and is stored with
+    # cancel_at_period_end=True. Empty on trial, Free and admin grants with no end date.
     billing_method = models.CharField(max_length=20, choices=BillingMethod.choices, blank=True, default='')
 
-    # Paystack identifiers. email_token is required alongside subscription_code
-    # for the manage-link and disable calls, Paystack's API insists on both.
     paystack_customer_code     = models.CharField(max_length=255, blank=True, null=True, db_index=True)
     paystack_subscription_code = models.CharField(max_length=255, blank=True, null=True, db_index=True)
     paystack_email_token       = models.CharField(max_length=255, blank=True, null=True)
     plan_code                  = models.CharField(max_length=255, blank=True, null=True)
 
-    # Set when the success page confirms a payment with Paystack, cleared when
-    # the webhook activates the plan. Tracks the gap between paying and being active.
+    # Set when the success page confirms a payment, cleared when the webhook activates the plan.
     pending_plan_code   = models.CharField(max_length=255, blank=True, null=True)
     pending_checkout_at = models.DateTimeField(null=True, blank=True)
 
-    # Every new row starts a trial, whichever code path creates it, so a trial
-    # can never be left without an end date.
+    # No longer used for access. Kept for old rows.
     trial_ends_at = models.DateTimeField(null=True, blank=True, default=default_trial_end)
+    # Set when an admin restarts a trial. Only invoices created after it count.
+    trial_started_at = models.DateTimeField(null=True, blank=True)
     current_period_end = models.DateTimeField(null=True, blank=True)
     cancel_at_period_end = models.BooleanField(default=False)
 
-    # When the last countdown reminder email went out. The daily job uses it so
-    # an owner never gets two reminders on the same day.
+    # When the last countdown reminder email went out.
     last_reminder_sent_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

@@ -31,9 +31,15 @@ BUSINESS = 'business'
 ENTERPRISE = 'enterprise'
 PAID_TIERS = (BUSINESS, ENTERPRISE)
 
-TRIAL_DAYS = 15
+# The trial has no time limit. It ends once this many sales and proforma invoices
+# have been created.
+TRIAL_INVOICE_LIMIT = 20
+# One email goes out when this many trial invoices (or fewer) are left.
+TRIAL_REMINDER_INVOICES_LEFT = 3
+# Kept so code and apps that still read trial_days get null.
+TRIAL_DAYS = None
 
-# Countdown emails go out once a day when a trial, or a paid period, has this
+# Countdown emails go out once a day when a paid period has this
 # many days or fewer left.
 REMINDER_COUNTDOWN_DAYS = 3
 
@@ -282,7 +288,7 @@ class EffectivePlan:
     tier: str
     limits: dict
     features: dict
-    days_left_in_trial: int | None = None
+    trial_invoices_left: int | None = None
 
     @property
     def name(self) -> str:
@@ -293,9 +299,18 @@ class EffectivePlan:
         return self.features['templates']
 
 
-def _resolve_tier(sub, now):
+def trial_invoices_used(business_id, since=None) -> int:
+    """All-time count, soft-deleted included. since restarts it after an admin reset."""
+    from documents.models import Document
+    qs = Document.all_objects.filter(business_id=business_id, document_type__in=COUNTED_INVOICE_TYPES)
+    if since:
+        qs = qs.filter(created_at__gte=since)
+    return qs.count()
+
+
+def _resolve_tier(sub, now, trial_left):
     """
-    Returns (tier, days_left_in_trial). Pure function of the stored row and the clock.
+    Returns (tier, trial_invoices_left).
 
     A paid, active subscription is never downgraded because time has passed. The
     billing period (a month, six months or a year) only matters once the owner
@@ -307,8 +322,8 @@ def _resolve_tier(sub, now):
         return FREE, None
 
     if sub.plan_tier == TRIAL:
-        if sub.status == Subscription.Status.TRIALING and sub.trial_ends_at and now < sub.trial_ends_at:
-            return TRIAL, days_until(sub.trial_ends_at, now)
+        if trial_left:
+            return TRIAL, trial_left
         return FREE, None
 
     if sub.plan_tier in PAID_TIERS and sub.status == Subscription.Status.ACTIVE:
@@ -332,12 +347,15 @@ def get_effective_plan(business, now=None) -> EffectivePlan:
 
     now = now or timezone.now()
     sub = Subscription.objects.filter(business_id=business.pk).first()
-    tier, days_left = _resolve_tier(sub, now)
+    left = None
+    if sub is not None and sub.plan_tier == TRIAL and sub.status == Subscription.Status.TRIALING:
+        left = max(0, TRIAL_INVOICE_LIMIT - trial_invoices_used(business.pk, sub.trial_started_at))
+    tier, trial_left = _resolve_tier(sub, now, left)
     return EffectivePlan(
         tier=tier,
         limits=dict(PLAN_LIMITS[tier]),
         features={k: list(v) for k, v in PLAN_FEATURES[tier].items()},
-        days_left_in_trial=days_left,
+        trial_invoices_left=trial_left,
     )
 
 

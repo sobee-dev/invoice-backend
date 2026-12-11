@@ -4,7 +4,7 @@ The daily billing job. Plain functions, so it runs the same from a Render Cron
 Job (manage.py run_billing_job), from a test, or from a shell.
 
 Access never depends on this job. get_effective_plan decides from the clock, so
-a late run cannot extend a trial. The job only saves what is already true and
+a late run cannot extend a plan. The job only saves what is already true and
 sends the countdown emails.
 """
 import logging
@@ -19,20 +19,23 @@ from .models import Subscription
 from .plans import (
     BILLING_METHOD_ONE_OFF, DEFAULT_TEMPLATE_ID, PAID_TIERS, PLAN_NAMES, REMINDER_COUNTDOWN_DAYS, STUCK_CHECKOUT_MINUTES, TRIAL,
     billing_day_start, days_until, get_effective_plan,
+    TRIAL_INVOICE_LIMIT, TRIAL_REMINDER_INVOICES_LEFT, trial_invoices_used,
 )
 
 logger = logging.getLogger(__name__)
 
 
 def expire_trials(now) -> int:
-    """Trials past their end date (or somehow without one) become Free."""
-    return Subscription.objects.filter(plan_tier=Subscription.PlanTier.TRIAL).filter(
-        Q(trial_ends_at__lte=now) | Q(trial_ends_at__isnull=True)
-    ).update(
-        plan_tier=Subscription.PlanTier.FREE,
-        status=Subscription.Status.ACTIVE,
-        updated_at=now,
-    )
+    """Trials that have used all their invoices are saved as Free."""
+    expired = 0
+    for sub in Subscription.objects.filter(plan_tier=Subscription.PlanTier.TRIAL).iterator():
+        if trial_invoices_used(sub.business_id, sub.trial_started_at) < TRIAL_INVOICE_LIMIT:
+            continue
+        Subscription.objects.filter(pk=sub.pk).update(
+            plan_tier=Subscription.PlanTier.FREE, status=Subscription.Status.ACTIVE, updated_at=now,
+        )
+        expired += 1
+    return expired
 
 
 def downgrade_lapsed_paid_plans(now) -> int:
@@ -120,11 +123,11 @@ def send_countdown_reminders(now) -> int:
     sent = 0
 
     trials = Subscription.objects.filter(
-        plan_tier=TRIAL, status=Subscription.Status.TRIALING,
-        trial_ends_at__gt=now, trial_ends_at__lte=window_end,
-    ).filter(not_yet_today).select_related('business__owner')
+        plan_tier=TRIAL, status=Subscription.Status.TRIALING, last_reminder_sent_at__isnull=True,
+    ).select_related('business__owner')
     for sub in trials:
-        if emails.send_trial_ending_soon_email(sub.business, days_until(sub.trial_ends_at, now)):
+        left = TRIAL_INVOICE_LIMIT - trial_invoices_used(sub.business_id, sub.trial_started_at)
+        if 0 < left <= TRIAL_REMINDER_INVOICES_LEFT and emails.send_trial_ending_soon_email(sub.business, left):
             _mark_reminded(sub, now)
             sent += 1
 
