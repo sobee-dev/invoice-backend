@@ -19,6 +19,7 @@ class Customer(models.Model):
     
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=20, blank=True)
+    address = models.CharField(max_length=255, blank=True)
     payment_method_preference = models.CharField(max_length=20, default='cash')
     tags = models.JSONField(default=list, blank=True)
     notes = models.TextField(blank=True)

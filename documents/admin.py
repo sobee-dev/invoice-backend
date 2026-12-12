@@ -12,7 +12,7 @@ class DocumentAdmin(admin.ModelAdmin):
     list_filter = ['document_type', 'status', 'is_delivered', 'document_date']
     search_fields = [
         'document_number', 'customer_name', 'customer_email',
-        'supplier_name', 'business__name',
+        'customer_address', 'supplier_name', 'business__name',
     ]
     ordering = ['-document_date']
     raw_id_fields = ['business', 'customer', 'created_by']
@@ -25,7 +25,7 @@ class DocumentAdmin(admin.ModelAdmin):
         )}),
         ('Customer / Supplier', {'fields': (
             'customer', 'customer_name', 'customer_email', 'customer_phone',
-            'supplier_name',
+            'customer_address', 'supplier_name',
         )}),
         ('Financials', {'fields': (
             'subtotal', 'tax_rate', 'tax_amount', 'discount', 'grand_total',

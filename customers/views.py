@@ -57,7 +57,8 @@ class CustomerViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(
                 Q(full_name__icontains=search) |
                 Q(email__icontains=search) |
-                Q(phone__icontains=search)
+                Q(phone__icontains=search) |
+                Q(address__icontains=search)
             )
 
         sort = self.request.query_params.get('sort', DEFAULT_SORT)

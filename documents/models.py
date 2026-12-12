@@ -80,9 +80,10 @@ class Document(models.Model):
     document_date   = models.DateField()
 
     # Denormalised contact info (snapshot at time of creation)
-    customer_name  = models.CharField(max_length=255, blank=True)
-    customer_email = models.EmailField(blank=True)
-    customer_phone = models.CharField(max_length=20, blank=True)
+    customer_name    = models.CharField(max_length=255, blank=True)
+    customer_email   = models.EmailField(blank=True)
+    customer_phone   = models.CharField(max_length=20, blank=True)
+    customer_address = models.CharField(max_length=255, blank=True)
 
     # Supplier info (purchase invoices)
     supplier_name = models.CharField(max_length=255, blank=True)
@@ -287,14 +288,6 @@ BALANCE_DUE_EXPR = ExpressionWrapper(
 NET_TOTAL_EXPR = ExpressionWrapper(
     F('grand_total') - F('returned_credit'), output_field=_MONEY,
 )
-
-
-
-
-
-
-
-
 
 
 

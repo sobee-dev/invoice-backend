@@ -12,7 +12,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         model = Customer
         fields = [
             'id', 'business',
-            'full_name', 'email', 'phone',
+            'full_name', 'email', 'phone', 'address',
             'payment_method_preference', 'tags', 'notes',
             'outstanding_balance', 'lifetime_value',
             'status', 'created_at',
@@ -34,7 +34,7 @@ class CustomerListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
         fields = [
-            'id', 'full_name', 'email', 'phone', 'lifetime_value',
+            'id', 'full_name', 'email', 'phone', 'address', 'lifetime_value',
             'tags', 'outstanding_balance', 'status', 'created_at',
         ]
         read_only_fields = fields

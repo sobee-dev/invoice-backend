@@ -24,7 +24,9 @@ def _assert_product_in_business(product, business):
 class DocumentUserSerializer(serializers.ModelSerializer):
     """
     Nested read-only representation of the user who created a document.
-    display_name is first_name if set, otherwise email.
+    display_name folds the fallback in server-side: first_name if set,
+    otherwise email. Frontend only needs to layer "Me" on top by
+    comparing id against the logged-in user.
     """
     display_name = serializers.SerializerMethodField()
 
@@ -115,23 +117,20 @@ class DocumentSerializer(serializers.ModelSerializer):
                 name = validated_data.get('customer_name')
                 email = validated_data.get('customer_email')
                 phone = validated_data.get('customer_phone')
+                address = validated_data.get('customer_address')
                 if name or email:
                     validated_data['customer'] = get_or_create_customer(
-                        business=business, name=name, email=email, phone=phone,
+                        business=business, name=name, email=email, phone=phone, address=address,
                     )
-
-            # Products are resolved BEFORE the document is saved. The 20th trial
-            # invoice ends the trial the moment it exists, and creating products
-            # after that would apply the Free product cap to it.
-            for item_data in items_data:
-                product_name = item_data.pop('product_name', None)
-                if not item_data.get('product') and product_name:
-                    unit_price = item_data.get('unit_price', 0)
-                    item_data['product'] = get_or_create_product(business, product_name, unit_price=unit_price)
 
             document = Document.objects.create(**validated_data)
 
             for item_data in items_data:
+                product_name = item_data.pop('product_name', None)
+                if not item_data.get('product') and product_name:
+                    unit_price = item_data.get('unit_price', 0)
+                    item_data['product'] = get_or_create_product(document.business, product_name, unit_price=unit_price)
+
                 DocumentItem.objects.create(document=document, **item_data)
 
             document.calculate_totals()
@@ -170,14 +169,15 @@ class RecentActivitySerializer(serializers.ModelSerializer):
 class DocumentUpdateSerializer(serializers.ModelSerializer):
     """
     Updates the editable content of a draft. Status, payment and delivery
-    fields change only through the dedicated actions.
+    fields are deliberately NOT here: they change only through the dedicated
+    actions (mark-paid, mark-unpaid, deliver) so the ledger stays consistent.
     """
     items = DocumentItemSerializer(many=True, required=False)
 
     class Meta:
         model = Document
         fields = [
-            'customer_name', 'customer_email', 'customer_phone', 'supplier_name',
+            'customer_name', 'customer_email', 'customer_phone', 'customer_address', 'supplier_name',
             'items', 'currency', 'notes', 'discount', 'tax_rate',
         ]
         extra_kwargs = {
@@ -199,15 +199,17 @@ class DocumentUpdateSerializer(serializers.ModelSerializer):
                 _assert_product_in_business(item_data.get('product'), instance.business)
 
         contact_fields_touched = any(
-            f in validated_data for f in ('customer_name', 'customer_email', 'customer_phone')
+            f in validated_data
+            for f in ('customer_name', 'customer_email', 'customer_phone', 'customer_address')
         )
         if contact_fields_touched:
             name = validated_data.get('customer_name', instance.customer_name)
             email = validated_data.get('customer_email', instance.customer_email)
             phone = validated_data.get('customer_phone', instance.customer_phone)
+            address = validated_data.get('customer_address', instance.customer_address)
             if name or email:
                 instance.customer = get_or_create_customer(
-                    business=instance.business, name=name, email=email, phone=phone,
+                    business=instance.business, name=name, email=email, phone=phone, address=address,
                 )
 
         instance = super().update(instance, validated_data)
